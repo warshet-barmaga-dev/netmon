@@ -1,0 +1,5 @@
+.env
+switches.yml
+__pycache__/
+.venv/
+.pytest_cache/

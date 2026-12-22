@@ -1,0 +1,8 @@
+groups:
+  - name: network
+    rules:
+      - alert: SwitchDown
+        expr: switch_up == 0
+        for: 3m
+        annotations:
+          summary: "{{ $labels.switch }} is not answering SNMP"

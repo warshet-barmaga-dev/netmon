@@ -1,0 +1,3 @@
+switches:
+  - name: sw-test
+    host: 192.0.2.10   # replace with the test switch IP
