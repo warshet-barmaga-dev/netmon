@@ -31,3 +31,23 @@ def mac_rows(vlan, fdb, bridge_ifindex, names):
         mac = ":".join(f"{int(o):02x}" for o in suffix.split("."))
         rows.append((vlan, mac, str(names.get(str(int(ifindex)), int(ifindex)))))
     return sorted(rows)
+
+
+def arp_entries(rows):
+    """ipNetToMediaPhysAddress rows (index ifIndex.a.b.c.d) -> {mac: ip}."""
+    result = {}
+    for suffix, value in rows.items():
+        raw = bytes(value)
+        if len(raw) == 6 and any(raw):
+            result[":".join(f"{b:02x}" for b in raw)] = ".".join(suffix.split(".")[-4:])
+    return result
+
+
+def join_ips(rows, arp, uplink_macs=5):
+    """(vlan, mac, port) -> (vlan, mac, port, ip, "access" | "uplink")."""
+    macs = {}
+    for _, mac, port in rows:
+        macs.setdefault(port, set()).add(mac)
+    return [(vlan, mac, port, arp.get(mac, ""),
+             "uplink" if len(macs[port]) > uplink_macs else "access")
+            for vlan, mac, port in rows]

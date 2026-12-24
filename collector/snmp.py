@@ -100,3 +100,12 @@ async def mac_table(host, creds, port=161):
     finally:
         session[0].close_dispatcher()
     return rows, errors
+
+
+async def arp_table(host, creds, port=161):
+    """Return {mac: ip} from a gateway (FortiGate)."""
+    session = await _session(host, creds, port)
+    try:
+        return cisco.arp_entries(await _walk(session, "1.3.6.1.2.1.4.22.1.2"))
+    finally:
+        session[0].close_dispatcher()

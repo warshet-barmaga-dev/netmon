@@ -19,6 +19,8 @@ services:
     volumes:
       - ./grafana-datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
       - grafana-data:/var/lib/grafana
+      - ./grafana/provider.yml:/etc/grafana/provisioning/dashboards/netmon.yml:ro
+      - ./grafana/dashboards:/etc/netmon-dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
     restart: unless-stopped
 volumes:

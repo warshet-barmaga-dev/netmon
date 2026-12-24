@@ -1,0 +1,149 @@
+{
+ "uid": "netmon-mac",
+ "title": "MAC and IP by port",
+ "schemaVersion": 39,
+ "refresh": "1m",
+ "templating": {
+  "list": [
+   {
+    "name": "ds",
+    "type": "datasource",
+    "query": "prometheus",
+    "label": "Data source"
+   },
+   {
+    "name": "switch",
+    "type": "query",
+    "label": "Switch",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds}"
+    },
+    "query": "label_values(switch_mac_info, switch)",
+    "refresh": 2,
+    "sort": 1,
+    "includeAll": true,
+    "allValue": ".*",
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   },
+   {
+    "name": "ip",
+    "label": "IP contains",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    }
+   },
+   {
+    "name": "mac",
+    "label": "MAC contains",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    }
+   },
+   {
+    "name": "link",
+    "label": "Port type",
+    "type": "custom",
+    "query": "access,uplink",
+    "includeAll": true,
+    "allValue": ".*",
+    "current": {
+     "text": "access",
+     "value": "access"
+    },
+    "options": [
+     {
+      "text": "All",
+      "value": "$__all"
+     },
+     {
+      "text": "access",
+      "value": "access",
+      "selected": true
+     },
+     {
+      "text": "uplink",
+      "value": "uplink"
+     }
+    ]
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Devices by port",
+   "type": "table",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 20
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "expr": "switch_mac_info{switch=~\"$switch\", ip=~\".*$ip.*\", mac=~\".*$mac.*\", link=~\"$link\"}",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "Value": true,
+       "__name__": true,
+       "instance": true,
+       "job": true
+      },
+      "indexByName": {
+       "switch": 0,
+       "port": 1,
+       "ip": 2,
+       "mac": 3,
+       "vlan": 4,
+       "link": 5
+      },
+      "renameByName": {
+       "port": "Port",
+       "ip": "IP",
+       "mac": "MAC",
+       "vlan": "VLAN",
+       "switch": "Switch",
+       "link": "Type"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

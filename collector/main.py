@@ -7,7 +7,8 @@ import sys
 import yaml
 from prometheus_client import CollectorRegistry, Gauge, start_http_server
 
-from collector.snmp import Creds, mac_table, poll
+from collector.cisco import join_ips
+from collector.snmp import Creds, arp_table, mac_table, poll
 
 REGISTRY = CollectorRegistry()
 SWITCH_UP = Gauge("switch_up", "SNMP reachable", ["switch"], registry=REGISTRY)
@@ -22,6 +23,9 @@ PORT = {
         "in_errors": "in_errors", "out_errors": "out_errors",
     }.items()
 }
+MAC = Gauge("switch_mac_info", "MAC seen on a port",
+            ["switch", "vlan", "mac", "port", "ip", "link"], registry=REGISTRY)
+_macs = {}  # switch -> label tuples currently exported
 _seen = {}  # switch -> port names currently exported
 
 
@@ -48,6 +52,42 @@ def update(switch, data):
             gauge.labels(switch, p["name"]).set(int(p[key]))
 
 
+def update_macs(switch, rows):
+    for labels in _macs.pop(switch, []):
+        MAC.remove(*labels)
+    _macs[switch] = {(switch, str(v), m, p, ip, link) for v, m, p, ip, link in rows}
+    for labels in _macs[switch]:
+        MAC.labels(*labels).set(1)
+
+
+async def collect_macs(switches, gateway, creds):
+    """Return {switch name: (joined rows, errors)}."""
+    arp = {}
+    if gateway:
+        try:
+            arp = await arp_table(gateway["host"], creds, gateway.get("port", 161))
+        except Exception as exc:
+            logging.warning("gateway ARP failed: %s", exc)
+
+    async def one(sw):
+        try:
+            rows, errors = await mac_table(sw["host"], creds, sw.get("port", 161))
+        except Exception as exc:
+            rows, errors = [], [str(exc)]
+        return sw["name"], (join_ips(rows, arp), errors)
+
+    return dict(await asyncio.gather(*(one(s) for s in switches)))
+
+
+async def mac_loop(switches, gateway, creds):
+    while True:
+        for name, (rows, errors) in (await collect_macs(switches, gateway, creds)).items():
+            update_macs(name, rows)
+            for error in errors:
+                logging.warning("%s MAC table: %s", name, error)
+        await asyncio.sleep(int(os.getenv("MAC_SECONDS", "300")))
+
+
 async def poll_one(sw, creds):
     try:
         data = await poll(sw["host"], creds, sw.get("port", 161))
@@ -62,9 +102,11 @@ async def run(once, macs=False):
     creds = Creds(os.environ["SNMP_USER"], os.environ["SNMP_AUTH_PASS"],
                   os.environ["SNMP_PRIV_PASS"])
     with open(os.getenv("SWITCHES_FILE", "switches.yml")) as f:
-        switches = yaml.safe_load(f)["switches"]
+        config = yaml.safe_load(f)
+    switches, gateway = config["switches"], config.get("gateway")
     if not once:
         start_http_server(9105, registry=REGISTRY)
+        background = asyncio.create_task(mac_loop(switches, gateway, creds))  # keep a reference
     while True:
         results = await asyncio.gather(*(poll_one(s, creds) for s in switches))
         if once:
@@ -76,14 +118,10 @@ async def run(once, macs=False):
                     state = "up" if p["oper_up"] else ("down" if p["admin_up"] else "disabled")
                     print(f"  {p['name']:<24}{state:<10}{p['speed_mbps']} Mbps")
             if macs:
-                for sw in switches:
-                    try:
-                        rows, errors = await mac_table(sw["host"], creds, sw.get("port", 161))
-                    except Exception as exc:
-                        rows, errors = [], [str(exc)]
-                    print(f"\n{sw['name']} MAC table ({len(rows)} entries)")
-                    for vlan, mac, port in rows:
-                        print(f"  {vlan:<6}{mac:<20}{port}")
+                for name, (rows, errors) in (await collect_macs(switches, gateway, creds)).items():
+                    print(f"\n{name} MAC table ({len(rows)} entries)")
+                    for vlan, mac, port, ip, link in rows:
+                        print(f"  {vlan:<6}{mac:<20}{port:<16}{ip:<16}{link}")
                     for error in errors:
                         print(f"  ! {error}")
             return

@@ -1,0 +1,372 @@
+{
+ "uid": "netmon-switch",
+ "title": "Switch overview",
+ "schemaVersion": 39,
+ "refresh": "1m",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "ds",
+    "type": "datasource",
+    "query": "prometheus",
+    "label": "Data source"
+   },
+   {
+    "name": "switch",
+    "type": "query",
+    "label": "Switch",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds}"
+    },
+    "query": "label_values(switch_up, switch)",
+    "refresh": 2,
+    "sort": 1
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Status",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "1": {
+         "text": "UP",
+         "color": "green"
+        },
+        "0": {
+         "text": "DOWN",
+         "color": "red"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "switch_up{switch=\"$switch\"}",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Uptime",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "switch_uptime_seconds{switch=\"$switch\"}",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "CPU (5 min)",
+   "type": "gauge",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "switch_cpu_percent{switch=\"$switch\"}",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Memory used",
+   "type": "gauge",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "switch_memory_used_percent{switch=\"$switch\"}",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Top 10 ports: inbound",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "topk(10, rate(switch_port_in_octets{switch=\"$switch\",port=~\"(Fa|Gi|Tw|Te|Po).*\"}[5m]) * 8)",
+     "legendFormat": "{{port}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Top 10 ports: outbound",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "topk(10, rate(switch_port_out_octets{switch=\"$switch\",port=~\"(Fa|Gi|Tw|Te|Po).*\"}[5m]) * 8)",
+     "legendFormat": "{{port}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "Port state",
+   "type": "table",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "2": {
+         "text": "Up",
+         "color": "green"
+        },
+        "1": {
+         "text": "Down",
+         "color": "red"
+        },
+        "0": {
+         "text": "Disabled",
+         "color": "gray"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "State"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "switch_port_up{switch=\"$switch\",port=~\"(Fa|Gi|Tw|Te|Po).*\"} + switch_port_admin_up{switch=\"$switch\",port=~\"(Fa|Gi|Tw|Te|Po).*\"}",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "instance": true,
+       "job": true,
+       "switch": true
+      },
+      "renameByName": {
+       "port": "Port",
+       "Value": "State"
+      }
+     }
+    }
+   ],
+   "options": {
+    "showHeader": true
+   }
+  },
+  {
+   "id": 8,
+   "title": "Port errors (last 1h)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "topk(10, increase(switch_port_in_errors{switch=\"$switch\",port=~\"(Fa|Gi|Tw|Te|Po).*\"}[1h]) + increase(switch_port_out_errors{switch=\"$switch\",port=~\"(Fa|Gi|Tw|Te|Po).*\"}[1h]) > 0)",
+     "legendFormat": "{{port}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "range": true,
+     "instant": false
+    }
+   ]
+  }
+ ]
+}
