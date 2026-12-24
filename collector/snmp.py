@@ -7,7 +7,7 @@ from pysnmp.hlapi.v3arch.asyncio import (
     usmAesCfb128Protocol, usmHMACSHAAuthProtocol,
 )
 
-from collector import cisco
+from collector import cisco, fortigate
 
 UPTIME = "1.3.6.1.2.1.1.3.0"
 IF = "1.3.6.1.2.1.2.2.1."      # IF-MIB ifTable
@@ -49,7 +49,7 @@ async def _walk(session, oid, context=""):
     return rows
 
 
-async def poll(host, creds, port=161):
+async def poll(host, creds, port=161, extra=None):
     """Return uptime, ports, cpu and memory; raise RuntimeError on failure."""
     session = await _session(host, creds, port)
     try:
@@ -66,6 +66,10 @@ async def poll(host, creds, port=161):
         cpu = cisco.cpu_percent(await _walk(session, cisco.CPU_5MIN))
         memory = cisco.memory_percent(await _walk(session, cisco.MEM_USED),
                                       await _walk(session, cisco.MEM_FREE))
+        extras = {}
+        for key, oid in (extra or {}).items():
+            value = (await _walk(session, oid)).get("0")
+            extras[key] = None if value is None else int(value)
     finally:
         session[0].close_dispatcher()
 
@@ -80,7 +84,7 @@ async def poll(host, creds, port=161):
             **{k: int(row.get(k, 0)) for k in
                ("in_octets", "out_octets", "speed_mbps", "in_errors", "out_errors")},
         })
-    return {"uptime": uptime, "ports": ports, "cpu": cpu, "memory": memory}
+    return {"uptime": uptime, "ports": ports, "cpu": cpu, "memory": memory, **extras}
 
 
 async def mac_table(host, creds, port=161):
@@ -107,5 +111,13 @@ async def arp_table(host, creds, port=161):
     session = await _session(host, creds, port)
     try:
         return cisco.arp_entries(await _walk(session, "1.3.6.1.2.1.4.22.1.2"))
+    finally:
+        session[0].close_dispatcher()
+
+
+async def sdwan_health(host, creds, port=161):
+    session = await _session(host, creds, port)
+    try:
+        return fortigate.health_links(await _walk(session, fortigate.HEALTH_TABLE))
     finally:
         session[0].close_dispatcher()

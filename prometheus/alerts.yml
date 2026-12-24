@@ -6,3 +6,48 @@ groups:
         for: 3m
         annotations:
           summary: "{{ $labels.switch }} is not answering SNMP"
+      - alert: SwitchHighCPU
+        expr: switch_cpu_percent > 90
+        for: 10m
+        annotations:
+          summary: "{{ $labels.switch }} CPU is {{ $value }}%"
+      - alert: SwitchHighMemory
+        expr: switch_memory_used_percent > 90
+        for: 10m
+        annotations:
+          summary: "{{ $labels.switch }} memory is {{ $value }}%"
+      - alert: FortiGateDown
+        expr: fortigate_up == 0
+        for: 3m
+        annotations:
+          summary: "FortiGate is not answering SNMP"
+      - alert: InternetLinkDown
+        expr: fortigate_wan_up == 0
+        for: 2m
+        annotations:
+          summary: "Internet interface {{ $labels.port }} is down"
+      - alert: FortiGateHighCPU
+        expr: fortigate_cpu_percent > 90
+        for: 10m
+        annotations:
+          summary: "FortiGate CPU is {{ $value }}%"
+      - alert: FortiGateHighMemory
+        expr: fortigate_memory_used_percent > 80
+        for: 10m
+        annotations:
+          summary: "FortiGate memory is {{ $value }}%"
+      - alert: InternetDown
+        expr: fortigate_sdwan_up == 0
+        for: 2m
+        annotations:
+          summary: "Internet on {{ $labels.port }} is dead ({{ $labels.check }})"
+      - alert: InternetPacketLoss
+        expr: fortigate_sdwan_loss_percent > 5 and fortigate_sdwan_up == 1
+        for: 10m
+        annotations:
+          summary: "{{ $labels.port }} packet loss is {{ $value }}%"
+      - alert: CollectorDown
+        expr: up{job="collector"} == 0
+        for: 3m
+        annotations:
+          summary: "The collector is down"

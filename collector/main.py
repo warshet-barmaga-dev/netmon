@@ -8,7 +8,7 @@ import yaml
 from prometheus_client import CollectorRegistry, Gauge, start_http_server
 
 from collector.cisco import join_ips
-from collector.snmp import Creds, arp_table, mac_table, poll
+from collector.snmp import Creds, arp_table, mac_table, poll, sdwan_health
 
 REGISTRY = CollectorRegistry()
 SWITCH_UP = Gauge("switch_up", "SNMP reachable", ["switch"], registry=REGISTRY)
@@ -25,6 +25,20 @@ PORT = {
 }
 MAC = Gauge("switch_mac_info", "MAC seen on a port",
             ["switch", "vlan", "mac", "port", "ip", "link"], registry=REGISTRY)
+FORTIGATE_OIDS = {
+    "cpu": "1.3.6.1.4.1.12356.101.4.1.3",       # fgSysCpuUsage
+    "memory": "1.3.6.1.4.1.12356.101.4.1.4",    # fgSysMemUsage
+    "sessions": "1.3.6.1.4.1.12356.101.4.1.8",  # fgSysSesCount
+}
+FG_UP = Gauge("fortigate_up", "SNMP reachable", registry=REGISTRY)
+FG = {key: Gauge(name, name, ["device"], registry=REGISTRY) for key, name in {
+    "uptime": "fortigate_uptime_seconds", "cpu": "fortigate_cpu_percent",
+    "memory": "fortigate_memory_used_percent", "sessions": "fortigate_sessions"}.items()}
+FG_PORT = {key: Gauge(f"fortigate_port_{key}", key, ["port"], registry=REGISTRY)
+           for key in ("up", "admin_up", "in_octets", "out_octets", "in_errors", "out_errors")}
+FG_WAN = Gauge("fortigate_wan_up", "Internet interface link", ["port"], registry=REGISTRY)
+SDWAN = {key: Gauge(f"fortigate_sdwan_{key}", key, ["port", "check"], registry=REGISTRY)
+         for key in ("up", "latency_ms", "jitter_ms", "loss_percent")}
 _macs = {}  # switch -> label tuples currently exported
 _seen = {}  # switch -> port names currently exported
 
@@ -88,6 +102,48 @@ async def mac_loop(switches, gateway, creds):
         await asyncio.sleep(int(os.getenv("MAC_SECONDS", "300")))
 
 
+def update_gateway(data, wan):
+    """data=None means the poll failed. Unknown values are not exported."""
+    for gauge in (*FG_PORT.values(), FG_WAN):
+        gauge.clear()
+    FG_UP.set(1 if data else 0)
+    for key, gauge in FG.items():
+        gauge.clear()
+        if data and data.get(key) is not None:
+            gauge.labels("fortigate").set(data[key])
+    for p in (data or {}).get("ports", []):
+        for key, gauge in FG_PORT.items():
+            gauge.labels(p["name"]).set(int(p["oper_up" if key == "up" else key]))
+        if p["name"] in wan:
+            FG_WAN.labels(p["name"]).set(int(p["oper_up"]))
+
+
+def update_sdwan(links):
+    for gauge in SDWAN.values():
+        gauge.clear()
+    for link in links:
+        for key, gauge in SDWAN.items():
+            gauge.labels(link["port"], link["check"]).set(float(link[key]))
+
+
+async def poll_gateway(gateway, creds):
+    try:
+        data = await poll(gateway["host"], creds, gateway.get("port", 161), FORTIGATE_OIDS)
+    except Exception as exc:
+        logging.warning("FortiGate failed: %s", exc)
+        data = None
+    update_gateway(data, gateway.get("wan", []))
+    links = []
+    if data:
+        try:
+            links = await sdwan_health(gateway["host"], creds, gateway.get("port", 161))
+        except Exception as exc:
+            logging.warning("SD-WAN health failed: %s", exc)
+        data["sdwan"] = links
+    update_sdwan(links)
+    return data
+
+
 async def poll_one(sw, creds):
     try:
         data = await poll(sw["host"], creds, sw.get("port", 161))
@@ -108,8 +164,22 @@ async def run(once, macs=False):
         start_http_server(9105, registry=REGISTRY)
         background = asyncio.create_task(mac_loop(switches, gateway, creds))  # keep a reference
     while True:
-        results = await asyncio.gather(*(poll_one(s, creds) for s in switches))
+        jobs = [poll_one(s, creds) for s in switches]
+        if gateway:
+            jobs.append(poll_gateway(gateway, creds))
+        results = await asyncio.gather(*jobs)
+        if gateway:
+            fg = results.pop()
         if once:
+            if gateway:
+                print(f"\nFortiGate: {'UP' if fg else 'DOWN'}")
+                if fg:
+                    print(f"  CPU: {fg['cpu']}%  Memory: {fg['memory']}%  Sessions: {fg['sessions']}")
+                    for link in fg["sdwan"]:
+                        print(f"  {link['port']:<8}{'alive' if link['up'] else 'DEAD':<7}"
+                              f"latency {link['latency_ms']} ms  loss {link['loss_percent']}%")
+                    for p in fg["ports"]:
+                        print(f"  {p['name']:<24}{'up' if p['oper_up'] else 'down'}")
             for name, data in results:
                 print(f"\n{name}: {'UP' if data else 'DOWN'}")
                 if data:
