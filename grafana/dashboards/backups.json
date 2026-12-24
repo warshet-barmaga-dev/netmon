@@ -1,0 +1,140 @@
+{
+ "uid": "netmon-backups",
+ "title": "Config backups",
+ "schemaVersion": 39,
+ "refresh": "1m",
+ "templating": {
+  "list": [
+   {
+    "name": "ds",
+    "type": "datasource",
+    "query": "prometheus",
+    "label": "Data source"
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Backups OK",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "green"
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "expr": "sum(backup_ok)",
+     "range": false,
+     "instant": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Backups failed",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "red"
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "expr": "count(backup_ok == 0) or vector(0)",
+     "range": false,
+     "instant": true
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Hours since last good backup (failed or never = check)",
+   "type": "table",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 18
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "h"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds}"
+     },
+     "expr": "sort_desc((time() - backup_last_success_timestamp_seconds) / 3600)",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "instance": true,
+       "job": true
+      },
+      "renameByName": {
+       "device": "Device",
+       "Value": "Age"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

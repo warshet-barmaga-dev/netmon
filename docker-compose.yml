@@ -2,7 +2,7 @@ services:
   collector:
     build: .
     env_file: .env
-    volumes: ["./switches.yml:/app/switches.yml:ro"]
+    volumes: ["./switches.yml:/app/switches.yml:ro", "./status:/app/status:ro"]
     restart: unless-stopped
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -22,6 +22,12 @@ services:
       - ./grafana/provider.yml:/etc/grafana/provisioning/dashboards/netmon.yml:ro
       - ./grafana/dashboards:/etc/netmon-dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
     restart: unless-stopped
 volumes:
   prom-data:

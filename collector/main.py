@@ -1,5 +1,6 @@
 """Poll switches and expose Prometheus metrics. Use --once to print a port table."""
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -39,6 +40,9 @@ FG_PORT = {key: Gauge(f"fortigate_port_{key}", key, ["port"], registry=REGISTRY)
 FG_WAN = Gauge("fortigate_wan_up", "Internet interface link", ["port"], registry=REGISTRY)
 SDWAN = {key: Gauge(f"fortigate_sdwan_{key}", key, ["port", "check"], registry=REGISTRY)
          for key in ("up", "latency_ms", "jitter_ms", "loss_percent")}
+BACKUP_OK = Gauge("backup_ok", "Last backup succeeded", ["device"], registry=REGISTRY)
+BACKUP_TIME = Gauge("backup_last_success_timestamp_seconds", "Last good backup",
+                    ["device"], registry=REGISTRY)
 _macs = {}  # switch -> label tuples currently exported
 _seen = {}  # switch -> port names currently exported
 
@@ -126,6 +130,22 @@ def update_sdwan(links):
             gauge.labels(link["port"], link["check"]).set(float(link[key]))
 
 
+def update_backups(path):
+    BACKUP_OK.clear()
+    BACKUP_TIME.clear()
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as exc:
+        logging.warning("backup status unreadable: %s", exc)
+        return
+    for device, state in data.items():
+        BACKUP_OK.labels(device).set(int(state["ok"]))
+        BACKUP_TIME.labels(device).set(state["last_success"])
+
+
 async def poll_gateway(gateway, creds):
     try:
         data = await poll(gateway["host"], creds, gateway.get("port", 161), FORTIGATE_OIDS)
@@ -164,6 +184,7 @@ async def run(once, macs=False):
         start_http_server(9105, registry=REGISTRY)
         background = asyncio.create_task(mac_loop(switches, gateway, creds))  # keep a reference
     while True:
+        update_backups(os.getenv("BACKUP_STATUS", "status/backup.json"))
         jobs = [poll_one(s, creds) for s in switches]
         if gateway:
             jobs.append(poll_gateway(gateway, creds))

@@ -3,3 +3,8 @@ switches.yml
 __pycache__/
 .venv/
 .pytest_cache/
+alertmanager/alertmanager.yml
+alertmanager/token
+backup.env
+tools/commands.txt
+status/

@@ -46,8 +46,25 @@ groups:
         for: 10m
         annotations:
           summary: "{{ $labels.port }} packet loss is {{ $value }}%"
+      - alert: BackupFailed
+        expr: backup_ok == 0
+        for: 5m
+        annotations:
+          summary: "Config backup failed for {{ $labels.device }}"
+      - alert: BackupTooOld
+        expr: time() - backup_last_success_timestamp_seconds > 93600
+        for: 5m
+        annotations:
+          summary: "No good backup of {{ $labels.device }} for over 26 hours"
       - alert: CollectorDown
         expr: up{job="collector"} == 0
         for: 3m
         annotations:
           summary: "The collector is down"
+      - alert: UplinkDown
+        expr: >
+          (switch_port_up == 0 and switch_port_admin_up == 1)
+          and on(switch, port) max_over_time(switch_mac_info{link="uplink"}[24h])
+        for: 2m
+        annotations:
+          summary: "{{ $labels.switch }} uplink {{ $labels.port }} is down"
